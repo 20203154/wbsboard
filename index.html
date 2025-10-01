@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>WBS board</title>
-  <meta name="description" content="단일 HTML 파일로 동작하는 반응형 게시판 + 회원가입/로그인 + 관리자 승인 (localStorage 데모)" />
+  <meta name="description" content="단일 HTML 파일로 동작하는 반응형 게시판 + 회원가입/로그인 + 관리자 승인 (localStorage 데모) + 이미지/마크다운" />
   <style>
     /* ===== Theme Vars ===== */
     :root[data-theme="light"], :root:not([data-theme]){
@@ -74,7 +74,7 @@
       .search{flex-direction:column; align-items:stretch}
     }
 
-    dialog{border:0; padding:0; width:min(800px,94vw); background:linear-gradient(180deg,var(--panel1),var(--panel2)); color:var(--text); border-radius:var(--r-lg); box-shadow:0 30px 80px rgba(2,6,23,.18)}
+    dialog{border:0; padding:0; width:min(900px,94vw); background:linear-gradient(180deg,var(--panel1),var(--panel2)); color:var(--text); border-radius:var(--r-lg); box-shadow:0 30px 80px rgba(2,6,23,.18)}
     dialog::backdrop{background:rgba(2,6,23,.35)}
     .dialog-header{display:flex; justify-content:space-between; gap:8px; padding:16px; border-bottom:1px solid var(--b)}
     .dialog-body{padding:16px}
@@ -85,7 +85,7 @@
     label{font-size:12px; color:var(--muted)}
     input[type="text"], input[type="email"], input[type="password"], textarea{background:#ffffff; border:1px solid var(--b2); color:var(--ink); padding:10px 12px; border-radius:10px; outline:none}
     :root[data-theme="dark"] input[type="text"], :root[data-theme="dark"] input[type="email"], :root[data-theme="dark"] input[type="password"], :root[data-theme="dark"] textarea{background:#0f1321; border-color:#20263a; color:var(--text)}
-    textarea{min-height:160px; resize:vertical}
+    textarea{min-height:240px; resize:vertical}
 
     .chip{display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:999px; background:var(--surface); border:1px solid var(--b2); color:var(--muted); font-size:12px}
     .chip .dot{width:8px; height:8px; border-radius:50%; background:var(--brand2)}
@@ -93,6 +93,19 @@
     .title-wrap{display:flex; align-items:center; gap:8px}
     .icon-btn{border:1px solid var(--b2); background:var(--surface); color:var(--ink); border-radius:8px; padding:4px 6px; font-size:12px; cursor:pointer; position:relative; overflow:hidden}
     :root[data-theme="dark"] .icon-btn{background:#161a2a; color:var(--text)}
+
+    /* ===== Editor toolbar & preview ===== */
+    .md-toolbar{display:flex; gap:8px; align-items:center; justify-content:flex-end; margin:8px 0}
+    .content-body{line-height:1.7; font-size:16px}
+    .content-body h1{font-size:28px; margin:20px 0 10px}
+    .content-body h2{font-size:22px; margin:18px 0 8px}
+    .content-body h3{font-size:18px; margin:16px 0 8px}
+    .content-body p{margin:10px 0}
+    .content-body ul, .content-body ol{padding-left:22px; margin:8px 0}
+    .content-body li{margin:4px 0}
+    .content-body img{max-width:100%; height:auto; display:block; margin:10px auto; border-radius:10px; border:1px solid var(--b)}
+    .content-body code{background:var(--surface); border:1px solid var(--b2); padding:0 6px; border-radius:6px; font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace}
+    .help{font-size:12px; color:var(--muted)}
 
     /* ===== Animations & Motion ===== */
     .ripple{position:absolute; left:0; top:0; border-radius:999px; pointer-events:none; width:12px; height:12px; transform:translate(-50%,-50%) scale(0); opacity:.35; background:currentColor; animation:ripple .6s ease-out forwards}
@@ -121,7 +134,7 @@
       .dialog-body .admin-toolbar{flex-wrap:wrap; justify-content:space-between}
       .dialog-body .admin-toolbar .btn{flex:1 1 32%}
     }
-</style>
+  </style>
 </head>
 <body>
   <div class="container">
@@ -172,7 +185,7 @@
       <div class="pagination" id="pager"></div>
     </section>
 
-    <p class="muted" style="margin-top:14px">※ 본 데모는 <b>로컬 저장소(localStorage)</b>를 사용합니다. 실제 서비스용 보안 기능은 포함되어 있지 않습니다.</p>
+    <p class="muted" style="margin-top:14px">※ 본 데모는 <b>로컬 저장소(localStorage)</b>를 사용합니다. 실제 서비스용 보안 기능은 포함되어 있지 않습니다. 이미지가 많을 경우 브라우저 저장 용량을 초과할 수 있습니다.</p>
   </div>
 
   <!-- Post Dialog -->
@@ -184,12 +197,31 @@
     <div class="dialog-body">
       <form id="postForm">
         <input type="hidden" id="postId" />
-        <div class="grid">
+        <div class="grid" id="postMeta">
           <div class="field"><label>제목</label><input id="postTitle" type="text" required /></div>
           <div class="field"><label>작성자</label><input id="postAuthor" type="text" required readonly /></div>
         </div>
-        <div class="field" style="margin-top:8px"><label>내용</label><textarea id="postContent" required></textarea></div>
-        <div class="row" style="justify-content:flex-end; margin-top:14px">
+
+        <!-- Markdown toolbar -->
+        <div class="md-toolbar" id="editorToolbar">
+          <button type="button" class="btn secondary" id="btnTogglePreview">미리보기</button>
+          <button type="button" class="btn secondary" id="btnInsertImage">이미지 삽입</button>
+          <input type="file" id="imgFileInput" accept="image/*" hidden />
+        </div>
+
+        <div class="field" style="margin-top:8px" id="editorWrap">
+          <label>내용 (마크다운 지원 · 이미지 드래그&드롭/붙여넣기 가능)</label>
+          <textarea id="postContent" required placeholder="# 제목\n\n텍스트를 입력하고 이미지를 드래그·붙여넣기 하세요.\n\n![이미지 설명](data:img...)"></textarea>
+          <div class="help">예) <code># 기본적인 판매 수수료</code>, <code>## 배송비 수수료</code>, 리스트 <code>- 항목</code> / 이미지 <code>![설명](...)</code></div>
+        </div>
+
+        <!-- Rendered preview -->
+        <div id="postPreviewWrap" class="field" style="display:none">
+          <label>미리보기</label>
+          <div id="postPreview" class="content-body"></div>
+        </div>
+
+        <div class="row" style="justify-content:flex-end; margin-top:14px" id="postActions">
           <button class="btn danger" type="button" id="btnDeletePost" hidden>삭제</button>
           <button class="btn" type="submit">저장</button>
         </div>
@@ -380,6 +412,127 @@
     }}
 
     /*** =====================================
+     *  Markdown renderer (safe subset)
+     * ===================================== */
+    function renderMarkdown(mdRaw=''){
+      // Escape HTML first
+      let md = String(mdRaw).replace(/[&<>]/g, m => m==='&'?'&amp;':m==='<'?'&lt;':'&gt;');
+
+      // Code span `code`
+      md = md.replace(/`([^`]+)`/g, '<code>$1</code>');
+
+      // Images ![alt](src)
+      md = md.replace(/!\[([^\]]*)\]\(([^\)]+)\)/g, (m, alt, src) => {
+        const a = esc(alt);
+        const s = src.trim();
+        // Only allow data: or http(s): images
+        if(!/^data:image\/(png|jpe?g|gif|webp);base64,/i.test(s) && !/^https?:\/\//i.test(s)) return m; // keep raw if not allowed
+        return `<img alt=\"${a}\" src=\"${s}\" referrerpolicy=\"no-referrer\" loading=\"lazy\">`; 
+      });
+
+      // Bold **text** and italic *text*
+      md = md.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+      md = md.replace(/\*([^*]+)\*/g, '<i>$1</i>');
+
+      // Headings ###### .. #
+      for(let n=6;n>=1;n--){
+        const re = new RegExp(`^${'#'.repeat(n)}\\s+(.+)$`, 'gm');
+        md = md.replace(re, `<h${n}>$1</h${n}>`);
+      }
+
+      // Lists (ordered and unordered) - group consecutive lines
+      md = md.replace(/(^|\n)(?:-\s+.+(?:\n-\s+.+)*)/g, block => {
+        const items = block.trim().split(/\n/).map(l=> l.replace(/^[-]\s+/, '').trim()).filter(Boolean);
+        if(items.length<1) return block;
+        return '\n<ul>' + items.map(it=> `<li>${it}</li>`).join('') + '</ul>';
+      });
+      md = md.replace(/(^|\n)(?:\d+\.\s+.+(?:\n\d+\.\s+.+)*)/g, block => {
+        const items = block.trim().split(/\n/).map(l=> l.replace(/^\d+\.\s+/, '').trim()).filter(Boolean);
+        if(items.length<1) return block;
+        return '\n<ol>' + items.map(it=> `<li>${it}</li>`).join('') + '</ol>';
+      });
+
+      // Paragraphs: split by double newlines
+      const parts = md.split(/\n{2,}/).map(seg=> seg.trim()).filter(Boolean);
+      const html = parts.map(seg => /^(<h\d|<ul>|<ol>|<img|<blockquote|<pre|<p|<table|<code)/.test(seg) ? seg : `<p>${seg.replace(/\n/g,'<br>')}</p>`).join('\n');
+      return html;
+    }
+
+    /*** =====================================
+     *  Image helpers: paste/drag-drop/upload + resize to 1280px
+     * ===================================== */
+    function insertAtCursor(textarea, text){
+      const start = textarea.selectionStart ?? textarea.value.length;
+      const end = textarea.selectionEnd ?? textarea.value.length;
+      const before = textarea.value.slice(0, start);
+      const after = textarea.value.slice(end);
+      textarea.value = before + text + after;
+      const pos = start + text.length;
+      textarea.selectionStart = textarea.selectionEnd = pos;
+      textarea.dispatchEvent(new Event('input', {bubbles:true}));
+      textarea.focus();
+    }
+
+    function readFileAsImageBitmap(file){
+      return new Promise((resolve,reject)=>{
+        // Prefer createImageBitmap when available
+        if(typeof createImageBitmap === 'function'){
+          const fr = new FileReader();
+          fr.onload = ()=>{
+            createImageBitmap(new Blob([fr.result]))
+              .then(resolve)
+              .catch(reject);
+          };
+          fr.onerror = ()=> reject(fr.error);
+          fr.readAsArrayBuffer(file);
+        } else {
+          // Fallback: use Image element + DataURL
+          const fr = new FileReader();
+          fr.onload = ()=>{
+            const img = new Image();
+            img.onload = ()=> resolve(img);
+            img.onerror = ()=> reject(new Error('이미지 로드 실패'));
+            img.src = fr.result;
+          };
+          fr.onerror = ()=> reject(fr.error);
+          fr.readAsDataURL(file);
+        }
+      });
+    }
+
+    async function resizeToDataURL(file, maxW=1280){
+      try{
+        const ib = await readFileAsImageBitmap(file);
+        const w0 = ib.width || 1, h0 = ib.height || 1;
+        const ratio = Math.min(1, maxW / w0);
+        const w = Math.max(1, Math.round(w0 * ratio));
+        const h = Math.max(1, Math.round(h0 * ratio));
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(ib, 0, 0, w, h);
+        const mime = (/png/i.test(file.type) ? 'image/png' : 'image/jpeg');
+        return canvas.toDataURL(mime, 0.9);
+      }catch(e){
+        console.warn('resize failed, fallback to readAsDataURL', e);
+        return await new Promise((resolve,reject)=>{
+          const fr = new FileReader();
+          fr.onload = ()=> resolve(fr.result);
+          fr.onerror = ()=> reject(fr.error);
+          fr.readAsDataURL(file);
+        });
+      }
+    }
+
+    async function handleFilesToMarkdown(files, textarea){
+      for(const f of files){
+        if(!/^image\//i.test(f.type)) continue;
+        const dataURL = await resizeToDataURL(f, 1280);
+        insertAtCursor(textarea, `\n\n![이미지](${dataURL})\n\n`);
+      }
+    }
+
+    /*** =====================================
      *  DOM
      * ===================================== */
     const $ = (id)=> document.getElementById(id);
@@ -405,6 +558,14 @@
     const $postAuthor = $('postAuthor');
     const $postContent = $('postContent');
     const $btnDeletePost = $('btnDeletePost');
+    const $btnTogglePreview = $('btnTogglePreview');
+    const $btnInsertImage = $('btnInsertImage');
+    const $imgFileInput = $('imgFileInput');
+    const $postPreviewWrap = $('postPreviewWrap');
+    const $postPreview = $('postPreview');
+    const $postMeta = $('postMeta');
+    const $editorWrap = $('editorWrap');
+    const $postActions = $('postActions');
 
     const $dlgLogin = $('dlgLogin');
     const $closeLogin = $('closeLogin');
@@ -426,7 +587,7 @@
     const $closeAdmin = $('closeAdmin');
     const $tbodyUsers = $('tbodyUsers');
 
-    // admin backup buttons (may appear after dialog opens)
+    // admin backup buttons (lazy refs)
     const $btnBackupDownload = () => $('btnBackupDownload');
     const $btnBackupSavePicker = () => $('btnBackupSavePicker');
     const $btnBackupImport = () => $('btnBackupImport');
@@ -444,7 +605,8 @@
         users.push(admin); save(KS.users, users);
       }
       if(posts.length===0){
-        posts.push({ id:uuid(), title:'환영합니다 👋', author:admin.name, ownerId:admin.id, content:'이 데모는 단일 HTML 파일입니다. 실제 서비스 보안/서버는 별도 구현이 필요합니다.', createdAt:Date.now() });
+        const sample = `# 환영합니다 👋\n\n이 데모는 단일 HTML 파일입니다.\n\n이미지를 이렇게 넣을 수 있어요:\n\n![샘플](https://picsum.photos/seed/wbs/800/400)`;
+        posts.push({ id:uuid(), title:'환영합니다 👋', author:admin.name, ownerId:admin.id, content:sample, createdAt:Date.now() });
         save(KS.posts, posts);
       } else {
         let changed=false; for(const p of posts){ if(!('ownerId' in p)){ p.ownerId=admin.id; changed=true; } } if(changed) save(KS.posts, posts);
@@ -560,6 +722,22 @@
     function updatePost(id, patch){ const list=load(KS.posts, []); const i=list.findIndex(p=>p.id===id); if(i<0) return; list[i]={...list[i],...patch}; save(KS.posts,list); }
     function deletePost(id){ save(KS.posts, load(KS.posts, []).filter(p=>p.id!==id)); }
 
+    function setEditorMode({editable, showPreview}){
+      // 안전 가드(요소 존재 확인)
+      if(!$postMeta || !$editorWrap || !$postActions || !$postPreviewWrap){ return; }
+      // 제목/작성자 영역은 항상 표시(보기 모드에서도 확인 가능)
+      $postMeta.style.display = '';
+      // 에디터 영역: 편집 가능 + 미리보기 아님
+      $editorWrap.style.display = (editable && !showPreview) ? '' : 'none';
+      // 액션 버튼(저장/삭제): 편집 모드에서만
+      $postActions.style.display = editable ? '' : 'none';
+      // 툴바: 편집 모드에서만
+      const $toolbar = $('editorToolbar');
+      if($toolbar) $toolbar.style.display = editable ? 'flex' : 'none';
+      // 미리보기: showPreview가 true일 때만
+      $postPreviewWrap.style.display = showPreview ? '' : 'none';
+    }
+
     function openPost(mode='new', id=null){
       const me = currentUser();
       if(!me){ alert('로그인이 필요합니다.'); return; }
@@ -570,11 +748,20 @@
       let editable = true; let post=null;
       if(mode==='new'){
         $postId.value=''; $postTitle.value=''; $postAuthor.value = me.name || ''; $postContent.value='';
+        $postPreview.innerHTML = '';
+        setEditorMode({editable:true, showPreview:false});
       } else {
         post = postById(id); if(!post) return;
         const canEdit = !!(me && (me.role==='ADMIN' || post.ownerId===me.id));
         editable = (mode==='edit' && canEdit);
         $postId.value=post.id; $postTitle.value=post.title; $postAuthor.value=post.author; $postContent.value=post.content;
+        if(mode==='view'){
+          $postPreview.innerHTML = renderMarkdown(post.content||'');
+          setEditorMode({editable:false, showPreview:true});
+        } else if(mode==='edit'){
+          $postPreview.innerHTML = '';
+          setEditorMode({editable:true, showPreview:false});
+        }
       }
 
       $btnDeletePost.hidden = !(mode==='edit');
@@ -593,8 +780,12 @@
     const listUsers = ()=> load(KS.users, []).sort((a,b)=> b.createdAt-a.createdAt);
     const userByEmail = (email)=> listUsers().find(u=>u.email===email);
     function createUser({email,name,password}){
-      const users=listUsers();
+      const users = listUsers();
       if(users.find(u=>u.email===email)) throw new Error('이미 사용 중인 이메일입니다.');
+      if(typeof password !== 'string') throw new Error('비밀번호가 올바르지 않습니다.');
+      // 8자 이상 + 영문/숫자 조합
+      const strongPw = /^(?=.*[0-9])(?=.*[A-Za-z]).{8,}$/.test(password);
+      if(!strongPw) throw new Error('비밀번호는 8자 이상, 영문/숫자 조합이어야 합니다.');
       users.push({ id:uuid(), email, name, password, role:'USER', status:'PENDING', createdAt:Date.now() });
       save(KS.users, users);
     }
@@ -787,6 +978,54 @@
           if(perm === 'granted'){ _backupDirHandle = handle; updateLinkedFolderStatus(true); }
         }
       }catch(e){ console.warn('restore folder handle failed', e); }
+    }
+
+    /*** =====================================
+     *  Editor events (image + preview)
+     * ===================================== */
+    function refreshPreview(){
+      $postPreview.innerHTML = renderMarkdown($postContent.value||'');
+    }
+
+    if($btnTogglePreview){
+      $btnTogglePreview.addEventListener('click', ()=>{
+        const showing = $postPreviewWrap && $postPreviewWrap.style.display !== 'none';
+        if(showing){
+          // turn off preview, show editor
+          if($postPreviewWrap) $postPreviewWrap.style.display='none';
+          if($editorWrap) $editorWrap.style.display='';
+          $btnTogglePreview.textContent='미리보기';
+        }else{
+          refreshPreview();
+          if($postPreviewWrap) $postPreviewWrap.style.display='';
+          if($editorWrap) $editorWrap.style.display='none';
+          $btnTogglePreview.textContent='편집하기';
+        }
+      });
+    }
+
+    if($btnInsertImage && $imgFileInput){
+      $btnInsertImage.addEventListener('click', ()=> $imgFileInput.click());
+      $imgFileInput.addEventListener('change', async (e)=>{
+        const files = Array.from(e.target.files||[]);
+        await handleFilesToMarkdown(files, $postContent);
+        if($postPreviewWrap.style.display!=='none') refreshPreview();
+        $imgFileInput.value='';
+      });
+    }
+
+    // Paste image
+    if($postContent){
+      $postContent.addEventListener('paste', async (e)=>{
+        const items = Array.from(e.clipboardData?.items||[]);
+        const files = items.filter(it=> it.kind==='file').map(it=> it.getAsFile()).filter(Boolean);
+        if(files.length){ e.preventDefault(); await handleFilesToMarkdown(files, $postContent); if($postPreviewWrap && $postPreviewWrap.style.display!=='none') refreshPreview(); }
+      });
+      // Drag & drop image
+      $postContent.addEventListener('dragover', e=>{ e.preventDefault(); });
+      $postContent.addEventListener('drop', async (e)=>{
+        e.preventDefault(); const files = Array.from(e.dataTransfer?.files||[]); if(files.length){ await handleFilesToMarkdown(files, $postContent); if($postPreviewWrap && $postPreviewWrap.style.display!=='none') refreshPreview(); }
+      });
     }
 
     /*** =====================================
